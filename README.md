@@ -2,7 +2,7 @@
 
 > **De un agente funcional a un sistema evaluable, observable y seguro.**  
 > Proyecto de la asignatura **ISY1010 / ISY0101 — Ingeniería de Soluciones con IA** (Sección `007D_OLS`).  
-> **Evaluación Parcial N.º 3 (EP3): Observabilidad, Trazabilidad y Seguridad.**
+> **Evaluación Final Transversal (EFT): Encargo con Presentación.**
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![LangChain](https://img.shields.io/badge/LangChain-1.x-1C3C3C?logo=langchain&logoColor=white)](https://python.langchain.com/)
@@ -14,7 +14,7 @@
 
 **Autor:** Benjamín Quiroz  
 **Asignatura:** ISY1010 / ISY0101 — Ingeniería de Soluciones con IA (Sección 007D_OLS)  
-**Evaluación:** Parcial N.º 3 — Observabilidad, Trazabilidad y Seguridad de Duqui  
+**Evaluación actual:** Final Transversal (EFT) — solución integral de Duqui
 
 ---
 
