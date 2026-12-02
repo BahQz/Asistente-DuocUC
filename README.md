@@ -34,6 +34,9 @@ A lo largo del semestre, el sistema ha evolucionado por tres etapas:
 
 | Documento | Formato | Contenido |
 |---|---|---|
+| [`docs/Informe_EFT_Duqui_BenjaminQuiroz.pdf`](docs/Informe_EFT_Duqui_BenjaminQuiroz.pdf) | PDF | Informe académico de la Evaluación Final Transversal. |
+| [`Duqui_EFT_Agente_DuocUC.ipynb`](Duqui_EFT_Agente_DuocUC.ipynb) | Jupyter Notebook / Colab | Código reproducible del agente, RAG, herramientas, memoria, observabilidad y demostraciones. |
+| [`docs/Presentacion_EFT_Duqui_BenjaminQuiroz.pptx`](docs/Presentacion_EFT_Duqui_BenjaminQuiroz.pptx) | PPTX | Presentación de la solución y sus resultados para la defensa EFT. |
 | [`docs/metricas.md`](docs/metricas.md) | Markdown | **Definición formal de métricas**: fórmulas matemáticas (KaTeX), eventos JSONL fuente, umbrales y criterios de evaluación. |
 | [`docs/diseno/observabilidad.md`](docs/diseno/observabilidad.md) | Markdown | **Arquitectura de telemetría**: diagramas de componentes y secuencia Mermaid, esquema JSONL v1 y wireframes de las 7 pestañas. |
 | [`docs/diseno/matriz_controles_seguridad.md`](docs/diseno/matriz_controles_seguridad.md) | Markdown | **Matriz de seguridad**: mapeo vs. OWASP Top 10 for LLM 2025 y marco legal chileno (Ley 19.628 / Ley 21.719). |
@@ -249,7 +252,15 @@ cp .env.example .env
 
 ### 6.2 Variables de Entorno (.env)
 
-Edita el archivo `.env` pegando tu clave de OpenRouter y ajustando los parámetros de observabilidad:
+El proveedor predeterminado es OpenRouter y el modelo activo es
+`deepseek/deepseek-v4.1-flash-1017`. Genera una clave personal en
+[OpenRouter Keys](https://openrouter.ai/keys) y configúrala localmente como
+`LLM_API_KEY` en `.env`. La clave es secreta: no la pegues en el README ni la
+subas al repositorio. El archivo `.env` está excluido por `.gitignore`.
+
+También puedes configurar proveedor, clave y modelo desde **Configurar proveedor /
+modelo** en la barra lateral de la aplicación; ese cambio se mantiene solo en la
+sesión actual. Para dejarlo configurado localmente, usa `.env`:
 
 ```env
 # --- Proveedor LLM (OpenRouter) ---
@@ -267,18 +278,18 @@ VECTOR_DIR=.chroma
 UMBRAL_RELEVANCIA=0.82
 MARGEN_RELEVANCIA=0.02
 
-# --- Observabilidad y Telemetría (EP3) ---
+# --- Observabilidad y Telemetría ---
 OBS_ACTIVA=1
 OBS_DIR=logs
 OBS_TRUNCAR_CHARS=300
 OBS_ZONA_GRIS=0.03
 
-# --- Guardrails de Seguridad (EP3) ---
+# --- Guardrails de Seguridad ---
 GUARDRAIL_PII=1
 GUARDRAIL_INYECCION=bloquear
 GUARDRAIL_RESPALDO=bloquear_grave
 
-# --- Benchmark y Presupuesto Económico (EP3) ---
+# --- Benchmark y Presupuesto Económico ---
 BENCH_PRESUPUESTO_TOKENS=150000
 BENCH_MAX_TURNOS_LLM=15
 BENCH_PAUSA_SEG=2
