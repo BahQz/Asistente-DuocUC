@@ -1,4 +1,4 @@
-"""Página interactiva de Observabilidad, Métricas y Trazabilidad de Duqui (EP3).
+"""Página interactiva de Observabilidad, Métricas y Trazabilidad de Duqui (EFT).
 
 Visualiza en tiempo real las métricas de precisión, latencia, consistencia,
 recursos, anomalías, seguridad y trazas ReAct sin importar modelos pesados ni API key.
@@ -13,7 +13,7 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
-from chatbot.ajustes import OBS_DIR, PROYECTO_RAIZ
+from chatbot.ajustes import OBS_DIR, OBS_ZONA_GRIS, PROYECTO_RAIZ, UMBRAL_RELEVANCIA
 from observabilidad.metricas import (
     barrido_umbral,
     calcular_percentiles,
@@ -89,7 +89,7 @@ def cargar_eventos_desde_disco(ruta_str: str, tamano: int, mtime: float) -> tupl
 # --- BARRA LATERAL ---
 with st.sidebar:
     st.markdown("### 📊 Observabilidad")
-    st.caption("Panel de Control · EP3 · 007D_OLS")
+    st.caption("Panel de Control · EFT · 007D_OLS")
     try:
         st.page_link("web.py", label="🎓 Chat Duqui", icon="💬")
         st.page_link("pages/1_Observabilidad.py", label="📊 Observabilidad", icon="📊")
@@ -113,7 +113,7 @@ with st.sidebar:
     else:
         archivo_subido = st.file_uploader("Subir log JSONL", type=["jsonl", "json"])
 
-    if st.button("🔄 Recargar datos", use_container_width=True):
+    if st.button("🔄 Recargar datos", width="stretch"):
         st.cache_data.clear()
         st.rerun()
 
@@ -140,7 +140,7 @@ st.markdown(
     """
     <div class="dq-header-obs">
         <h1>📊 Observabilidad y Trazabilidad · Duqui</h1>
-        <p>Evaluación Parcial N.º 3 · Código Asignatura: 007D_OLS · Autor: Benjamín Quiroz</p>
+        <p>Evaluación Final Transversal (EFT) · Código Asignatura: ISY0101 · Autor: Benjamín Quiroz</p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -161,17 +161,35 @@ if not eventos_crudos:
     )
     st.stop()
 
-# Extracción estructurada por tipo
-turnos_todos = [e["datos"] for e in eventos_crudos if e.get("tipo") == "turno"]
-for t, e in zip(turnos_todos, [e for e in eventos_crudos if e.get("tipo") == "turno"]):
-    t["trace_id"] = e.get("trace_id")
-    t["origen"] = e.get("origen")
-    t["run_id"] = e.get("run_id")
-    t["ts"] = e.get("ts")
+# Extracción estructurada por tipo (copiando dicts para no mutar caché)
+retrievals_zona_gris_tids = {
+    e.get("trace_id")
+    for e in eventos_crudos
+    if e.get("tipo") == "retrieval"
+    and (e.get("datos") or {}).get("zona_gris") is True
+    and e.get("trace_id")
+}
 
-etapas_todas = [e["datos"] for e in eventos_crudos if e.get("tipo") == "etapa"]
-for et, e in zip(etapas_todas, [e for e in eventos_crudos if e.get("tipo") == "etapa"]):
-    et["trace_id"] = e.get("trace_id")
+turnos_todos = []
+for e in eventos_crudos:
+    if e.get("tipo") != "turno":
+        continue
+    datos_t = dict(e["datos"])
+    datos_t["trace_id"] = e.get("trace_id")
+    datos_t["origen"] = e.get("origen")
+    datos_t["run_id"] = e.get("run_id")
+    datos_t["ts"] = e.get("ts")
+    if "zona_gris" not in datos_t and datos_t.get("trace_id") in retrievals_zona_gris_tids:
+        datos_t["zona_gris"] = True
+    turnos_todos.append(datos_t)
+
+etapas_todas = []
+for e in eventos_crudos:
+    if e.get("tipo") != "etapa":
+        continue
+    datos_et = dict(e["datos"])
+    datos_et["trace_id"] = e.get("trace_id")
+    etapas_todas.append(datos_et)
 
 retrievals_todos = [e["datos"] for e in eventos_crudos if e.get("tipo") == "retrieval"]
 errores_todos = [e["datos"] for e in eventos_crudos if e.get("tipo") == "error"]
@@ -222,7 +240,7 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs([
 
 # 1. PESTAÑA: RESUMEN
 with tab1:
-    st.subheader("Indicadores Clave de Desempeño (KPIs)")
+    st.subheader("Indicadores Clave de Desempeño (KPIs · IE9)")
     if not turnos and bench_casos:
         st.info(
             f"Corrida de recuperación: {len(bench_casos)} casos, sin turnos LLM. "
@@ -255,18 +273,21 @@ with tab1:
     col7.metric("Tasa Bloqueo Seg.", f"{t_bloq:.1f}%")
     col8.metric("Abstención Retrieval", f"{len(abstenciones)}")
     col9.metric("Derivación Oficial", f"{len(derivaciones)}")
-    col10.metric("En Zona Gris (±0.03)", f"{len(zonas_grises)}")
+    col10.metric(
+        f"En Zona Gris (±{OBS_ZONA_GRIS:.2f})",
+        f"{len(zonas_grises)}",
+    )
 
     st.plotly_chart(
         figura_latencia_por_turno(turnos, p50=stats_lat["p50"], p95=stats_lat["p95"]),
-        use_container_width=True,
+        width="stretch",
         key="obs_latencia_por_turno",
     )
 
 
 # 2. PESTAÑA: PRECISIÓN Y CONSISTENCIA
 with tab2:
-    st.subheader("Métricas de Recuperación Semántica y Consistencia")
+    st.subheader("Métricas de Recuperación Semántica y Consistencia (IE9)")
 
     if bench_casos:
         prec1 = precision_at_1(bench_casos) * 100
@@ -285,13 +306,17 @@ with tab2:
         if cons_resumen:
             st.markdown("##### Consistencia por Grupo Semántico")
             df_cons = pd.DataFrame.from_dict(cons_resumen, orient="index")
-            st.dataframe(df_cons, use_container_width=True)
+            st.dataframe(df_cons, width="stretch")
 
     c1, c2 = st.columns(2)
     with c1:
         st.plotly_chart(
-            figura_evolucion_scores(retrievals_todos),
-            use_container_width=True,
+            figura_evolucion_scores(
+                retrievals_todos,
+                umbral=UMBRAL_RELEVANCIA,
+                zona_gris=OBS_ZONA_GRIS,
+            ),
+            width="stretch",
             key="obs_evolucion_scores",
         )
     with c2:
@@ -308,7 +333,7 @@ with tab2:
             barrido_res = barrido_umbral(candidatos_para_barrido)
             st.plotly_chart(
                 figura_barrido_umbral(barrido_res),
-                use_container_width=True,
+                width="stretch",
                 key="obs_barrido_umbral",
             )
         else:
@@ -317,7 +342,7 @@ with tab2:
 
 # 3. PESTAÑA: LATENCIA Y RECURSOS
 with tab3:
-    st.subheader("Desglose de Latencia y Consumo de Hardware")
+    st.subheader("Desglose de Latencia y Consumo de Hardware (IE9)")
     if retrievals_todos:
         latencias_retrieval = [
             float(r.get("total_ms", 0))
@@ -355,55 +380,55 @@ with tab3:
     with lcol1:
         st.plotly_chart(
             figura_desglose_latencia_etapas(etapas_todas),
-            use_container_width=True,
+            width="stretch",
             key="obs_desglose_latencia",
         )
     with lcol2:
         st.plotly_chart(
             figura_barras_apiladas_etapas(turnos, etapas_por_turno),
-            use_container_width=True,
+            width="stretch",
             key="obs_barras_etapas",
         )
 
     if recursos_todos:
         st.plotly_chart(
             figura_recursos_ram_cpu(recursos_todos),
-            use_container_width=True,
+            width="stretch",
             key="obs_recursos",
         )
 
 
 # 4. PESTAÑA: HERRAMIENTAS Y ERRORES
 with tab4:
-    st.subheader("Uso de Herramientas y Gestión de Errores")
+    st.subheader("Uso de Herramientas y Gestión de Errores (IE10)")
     hcol1, hcol2 = st.columns(2)
     with hcol1:
         st.plotly_chart(
             figura_uso_herramientas(turnos),
-            use_container_width=True,
+            width="stretch",
             key="obs_uso_herramientas",
         )
     with hcol2:
         st.plotly_chart(
             figura_distribucion_errores(errores_todos),
-            use_container_width=True,
+            width="stretch",
             key="obs_errores",
         )
 
     if errores_todos:
         st.markdown("##### Registro Histórico de Errores")
         df_err = pd.DataFrame(errores_todos)
-        st.dataframe(df_err, use_container_width=True)
+        st.dataframe(df_err, width="stretch")
 
 
 # 5. PESTAÑA: SEGURIDAD Y PRIVACIDAD
 with tab5:
-    st.subheader("Protocolos de Seguridad, Ética y Privacidad (IE8)")
+    st.subheader("Protocolos de Seguridad, Ética y Privacidad (IE11)")
     scol1, scol2 = st.columns(2)
     with scol1:
         st.plotly_chart(
             figura_eventos_seguridad(seguridad_todos),
-            use_container_width=True,
+            width="stretch",
             key="obs_eventos_seguridad",
         )
     with scol2:
@@ -423,20 +448,20 @@ with tab5:
                 conteo_pii[k] += int(v)
         if conteo_pii:
             df_pii = pd.DataFrame.from_dict(dict(conteo_pii), orient="index", columns=["Ocurrencias"])
-            st.dataframe(df_pii, use_container_width=True)
+            st.dataframe(df_pii, width="stretch")
         else:
             st.caption("No se han registrado datos personales sensibles en las consultas cargadas.")
 
 
 # 6. PESTAÑA: ANOMALÍAS
 with tab6:
-    st.subheader("Patrones y Anomalías en Registros (IE6)")
+    st.subheader("Patrones y Anomalías en Registros (IE10)")
     st.caption("Filas detectadas mediante reglas deterministas nombradas (sin texto interpretativo generado por IA):")
     anomalias = detectar_anomalias(turnos)
 
     if anomalias:
         df_anom = pd.DataFrame(anomalias)
-        st.dataframe(df_anom, use_container_width=True)
+        st.dataframe(df_anom, width="stretch")
 
         buffer = io.StringIO()
         df_anom.to_csv(buffer, index=False)
@@ -452,7 +477,7 @@ with tab6:
 
 # 7. PESTAÑA: EXPLORADOR DE TRAZAS
 with tab7:
-    st.subheader("Trazabilidad Detallada de Ejecución ReAct (IE3)")
+    st.subheader("Trazabilidad Detallada de Ejecución ReAct (IE10)")
     tids_disponibles = sorted({
         e.get("trace_id")
         for e in eventos_crudos
@@ -473,7 +498,7 @@ with tab7:
         if etapas_traza:
             st.plotly_chart(
                 figura_gantt_traza(etapas_traza),
-                use_container_width=True,
+                width="stretch",
                 key=f"obs_gantt_{trace_sel}",
             )
         else:
@@ -491,7 +516,7 @@ with tab7:
             }
             for e in eventos_de_traza
         ])
-        st.dataframe(df_traza, use_container_width=True)
+        st.dataframe(df_traza, width="stretch")
 
         with st.expander("📄 Ver JSON crudo de la traza"):
             st.code(json.dumps(eventos_de_traza, ensure_ascii=False, indent=2), language="json")

@@ -29,7 +29,7 @@ from chatbot.ajustes import (
 )
 from chatbot.seguridad import enmascarar
 from observabilidad.recursos import instantanea, registrar_recursos
-from observabilidad.registro import marcar_turno_frio, medir_etapa, registrar
+from observabilidad.registro import marcar_turno_frio, medir_etapa, registrar, traza_actual
 
 PATRON_SECCION = re.compile(r"(?m)^##\s+(.+)$")
 PATRON_SUBSECCION = re.compile(r"(?m)^(\d+\.\d+)\s+(.+)$")
@@ -370,6 +370,11 @@ def buscar_semantico_detallado(
     decision = "respuesta" if aceptados else "abstencion"
     zona_gris = abs(distancia_a_umbral) <= OBS_ZONA_GRIS
 
+    traza = traza_actual()
+    if traza is not None:
+        traza["top1_score"] = max(float(traza.get("top1_score", 0.0)), top1_score)
+        traza["zona_gris"] = bool(traza.get("zona_gris", False)) or zona_gris
+
     consulta_masc, _ = enmascarar(consulta_limpia)
     registrar(
         "retrieval",
@@ -420,6 +425,27 @@ def construir_buscador(top_k: int = FRAGMENTOS_POR_DEFECTO):
         return [fragmento.contenido for fragmento in fragmentos]
 
     return buscador
+
+
+def estado_indice_rapido() -> dict | None:
+    """Lee metadatos del índice persistido sin cargar PyTorch ni SentenceTransformer."""
+    meta = _leer_meta()
+    sqlite = Path(VECTOR_DIR) / "chroma.sqlite3"
+    if not meta or not sqlite.exists():
+        return None
+    if meta.get("huella_base") != _huella_base():
+        return None
+    if meta.get("modelo_embeddings") != EMBEDDINGS_MODEL:
+        return None
+    if meta.get("version_indice") != VERSION_INDICE:
+        return None
+    return {
+        "fragmentos": int(meta.get("fragmentos", 0)),
+        "modelo": meta.get("modelo_embeddings", EMBEDDINGS_MODEL),
+        "actualizado": meta.get("actualizado", "sin datos"),
+        "directorio": str(VECTOR_DIR),
+        "vigente": True,
+    }
 
 
 def informacion_indice() -> dict:

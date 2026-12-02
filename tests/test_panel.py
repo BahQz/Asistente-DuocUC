@@ -65,7 +65,22 @@ class TestAppDashboard(unittest.TestCase):
     def test_estado_vacio_sin_excepciones(self):
         ruta_app = Path(__file__).resolve().parent.parent / "pages" / "1_Observabilidad.py"
         app = AppTest.from_file(str(ruta_app))
-        app.run(timeout=10)
+        app.run(timeout=20)
+        self.assertFalse(app.exception)
+
+    def test_corrida_referencia_sin_excepciones(self):
+        ruta_app = Path(__file__).resolve().parent.parent / "pages" / "1_Observabilidad.py"
+        app = AppTest.from_file(str(ruta_app))
+        app.run(timeout=20)
+        app.sidebar.radio[0].set_value("Corrida de referencia").run(timeout=20)
+        self.assertFalse(app.exception)
+        etiquetas = [m.label for m in app.metric]
+        self.assertIn("Turnos Evaluados", etiquetas)
+
+    def test_web_carga_sin_excepciones(self):
+        ruta_web = Path(__file__).resolve().parent.parent / "web.py"
+        app = AppTest.from_file(str(ruta_web))
+        app.run(timeout=45)
         self.assertFalse(app.exception)
 
 

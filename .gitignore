@@ -24,6 +24,20 @@ documentos/
 # Observabilidad (EP3)
 logs/
 
+# Entregables de evaluación (solo local, no se suben)
+docs/estudio/
+docs/Informe_EFT_*
+docs/Informe_EP3_Duqui.md
+docs/Guia_Estudio_*
+docs/guia_estudio_*
+docs/guion_presentacion_*
+docs/prompt_presentacion_*
+docs/disenio/
+docs/assets/ep3_*
+docs/evidencia/benchmark_retrieval_preliminar.*
+docs/evidencia/captura_*
+docs/evidencia/figura_*
+
 # Sistema operativo / editor
 .DS_Store
 .idea/

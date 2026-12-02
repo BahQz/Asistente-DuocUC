@@ -21,6 +21,7 @@ TIPOS_EVENTO = (
 
 CATEGORIAS_ERROR = (
     "rate_limit_429",
+    "saldo_insuficiente",
     "auth_401",
     "modelo_no_encontrado",
     "timeout",

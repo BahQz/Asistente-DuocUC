@@ -148,7 +148,7 @@ sequenceDiagram
     participant AG as Agente Duqui
     participant SEC as Guardrails Seguridad
     participant REG as Registro Observabilidad
-    participant LLM as Modelo Groq / OpenAI
+    participant LLM as Modelo OpenRouter
     participant RAG as ChromaDB E5
     participant LOG as logs/eventos.jsonl
 
@@ -206,7 +206,7 @@ sequenceDiagram
 | Componente | Tecnología | Versión | Rol en el Sistema |
 |---|---|---|---|
 | Orquestación ReAct | **LangChain / LangGraph** | 1.x | Grafo conversacional, ejecución de herramientas y callbacks |
-| Modelo LLM | **GPT-OSS 120B vía Groq** | Compatible OpenAI | Razonamiento ReAct y redacción institucional |
+| Modelo LLM | **DeepSeek V4.1 Flash vía OpenRouter** | Compatible OpenAI | Razonamiento ReAct y redacción institucional |
 | Embeddings | **`intfloat/multilingual-e5-small`** | Sentence Transformers | Vectores densos de 384 dimensiones para RAG |
 | Base Vectorial | **ChromaDB** | Local persistente | Almacenamiento vectorial en `.chroma/` (35 fragmentos) |
 | Telemetría | **Formato JSONL v1** | Nativo Python | Estructura de logs append-only con validación de tipos |
@@ -249,15 +249,17 @@ cp .env.example .env
 
 ### 6.2 Variables de Entorno (.env)
 
-Edita el archivo `.env` configurando tu clave de Groq y los parámetros de observabilidad:
+Edita el archivo `.env` pegando tu clave de OpenRouter y ajustando los parámetros de observabilidad:
 
 ```env
-# --- Proveedor LLM ---
-LLM_API_KEY=tu_clave_de_groq_aqui
-LLM_BASE_URL=https://api.groq.com/openai/v1
-LLM_MODEL=openai/gpt-oss-120b
+# --- Proveedor LLM (OpenRouter) ---
+# Crea la clave en https://openrouter.ai/keys (empieza con sk-or-v1-)
+LLM_API_KEY=sk-or-v1-tu_clave_aqui
+LLM_BASE_URL=https://openrouter.ai/api/v1
+LLM_MODEL=deepseek/deepseek-v4.1-flash-1017
 LLM_REASONING_EFFORT=low
 LLM_TEMPERATURA=0.2
+LLM_MAX_TOKENS=4000
 
 # --- Embeddings y Vector Store ---
 EMBEDDINGS_MODEL=intfloat/multilingual-e5-small
@@ -321,7 +323,7 @@ El módulo de benchmark permite evaluar cuantitativamente el sistema bajo condic
 # Modo Dry-Run (Recomendado para verificación inicial: 0 tokens consumidos)
 python -m benchmark.ejecutar --perfil minimo --dry-run
 
-# Perfil Retrieval (Evalúa exclusivamente ChromaDB y embeddings E5: 0 tokens Groq)
+# Perfil Retrieval (Evalúa exclusivamente ChromaDB y embeddings E5: 0 tokens de LLM)
 python -m benchmark.ejecutar --perfil retrieval
 
 # Perfil Mínimo con LLM Real (<= 15 turnos controlados, respeta presupuesto)
@@ -452,6 +454,7 @@ Comandos internos: `/limpiar` (reinicia memoria conservando la traza), `/ayuda`,
 - Hugging Face. (2025). *intfloat/multilingual-e5-small*. https://huggingface.co/intfloat/multilingual-e5-small
 - LangChain. (2025). *LangChain documentation*. https://python.langchain.com/docs/
 - LangChain. (2025). *LangGraph documentation*. https://langchain-ai.github.io/langgraph/
+- OpenRouter. (2026). *OpenRouter API documentation*. https://openrouter.ai/docs
 - McKinney, W. (2010). Data structures for statistical computing in Python. *Proceedings of the 9th Python in Science Conference*, 51–56.
 - Nager.Date. (2025). *Public holidays API*. https://date.nager.at/Api
 - OWASP Foundation. (2025). *OWASP Top 10 for Large Language Model Applications 2025*. https://owasp.org/www-project-top-10-for-large-language-model-applications/

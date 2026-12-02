@@ -143,6 +143,7 @@ class TestClasificarError(unittest.TestCase):
 
     def test_clasificaciones(self):
         self.assertEqual(clasificar_error(Exception("429 Too Many Requests")), "rate_limit_429")
+        self.assertEqual(clasificar_error(Exception("402 Payment Required")), "saldo_insuficiente")
         self.assertEqual(clasificar_error(Exception("401 Invalid api key")), "auth_401")
         self.assertEqual(clasificar_error(Exception("The model gpt-404 was not found")), "modelo_no_encontrado")
         self.assertEqual(clasificar_error(Exception("Connection timed out")), "timeout")
@@ -262,6 +263,51 @@ class TestIntegracionYPrivacidad(unittest.TestCase):
                 # Debe responder normalmente sin lanzar excepciones de I/O
                 resultado = agente.responder("¿Cuál es el horario?")
                 self.assertEqual(resultado.respuesta, "Respuesta normal")
+
+    def test_turno_registra_zona_gris_y_top1_desde_traza(self):
+        class AgenteRetrievalZonaGris:
+            def invoke(self, entrada, config=None):
+                traza = traza_actual()
+                traza["top1_score"] = 0.81
+                traza["zona_gris"] = True
+                return {
+                    "messages": entrada["messages"] + [
+                        AIMessage(content="No encontré información suficiente.")
+                    ]
+                }
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with patch("observabilidad.registro.OBS_DIR", Path(temp_dir)):
+                agente = AgenteDuocUC(
+                    agente=AgenteRetrievalZonaGris(),
+                    memoria=MemoriaConversacional(),
+                    modelo="deepseek/deepseek-v4.1-flash-1017",
+                )
+                agente.responder("consulta en zona gris")
+
+                log_file = Path(temp_dir) / "eventos.jsonl"
+                eventos = [
+                    json.loads(l)
+                    for l in log_file.read_text(encoding="utf-8").splitlines()
+                    if l.strip()
+                ]
+                turnos = [e["datos"] for e in eventos if e["tipo"] == "turno"]
+                self.assertEqual(len(turnos), 1)
+                self.assertTrue(turnos[0]["zona_gris"])
+                self.assertAlmostEqual(turnos[0]["top1_score"], 0.81, places=2)
+                self.assertEqual(turnos[0]["modelo"], "deepseek/deepseek-v4.1-flash-1017")
+                self.assertEqual(
+                    validar_evento(
+                        {
+                            "v": 1,
+                            "ts": "2026-12-02T00:00:00Z",
+                            "origen": "app",
+                            "tipo": "error",
+                            "datos": {"categoria": "saldo_insuficiente", "componente": "llm"},
+                        }
+                    ),
+                    [],
+                )
 
 
 if __name__ == "__main__":

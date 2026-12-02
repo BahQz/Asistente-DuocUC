@@ -30,6 +30,7 @@ from chatbot.ajustes import (
     LLM_TIMEOUT,
     MEMORIA_MAX_TURNOS,
     OBS_ZONA_GRIS,
+    nombre_proveedor,
 )
 from chatbot.documentos import leer_borrador
 from chatbot.herramientas import HERRAMIENTAS
@@ -149,6 +150,9 @@ PATRON_FUENTE = re.compile(
 PATRON_ID_BORRADOR = re.compile(r"^ID:\s*(\S+)", re.MULTILINE)
 PATRON_ARCHIVO_BORRADOR = re.compile(r"^Archivo:\s*(.+)$", re.MULTILINE)
 
+# Familias de modelos que aceptan el parámetro reasoning_effort.
+FAMILIAS_CON_REASONING = ("gpt-oss", "deepseek", "glm", "qwen3", "qwq", "o3", "o4")
+
 
 class ErrorConfiguracion(RuntimeError):
     pass
@@ -184,44 +188,78 @@ class ResultadoAgente:
         }
 
 
-def crear_llm() -> BaseChatModel:
-    if not LLM_API_KEY:
+def crear_llm(
+    *,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    model: str | None = None,
+    temperatura: float | None = None,
+    max_tokens: int | None = None,
+    timeout: int | None = None,
+    thinking_level: str | None = None,
+    reasoning_effort: str | None = None,
+) -> BaseChatModel:
+    clave = (LLM_API_KEY if api_key is None else api_key).strip()
+    url_base = (LLM_BASE_URL if base_url is None else base_url).strip()
+    nombre_modelo = (LLM_MODEL if model is None else model).strip()
+    temp = LLM_TEMPERATURA if temperatura is None else temperatura
+    tokens_max = LLM_MAX_TOKENS if max_tokens is None else max_tokens
+    limite_tiempo = LLM_TIMEOUT if timeout is None else timeout
+    nivel_pensamiento = (
+        LLM_THINKING_LEVEL if thinking_level is None else thinking_level
+    ).strip()
+    esfuerzo = (
+        LLM_REASONING_EFFORT if reasoning_effort is None else reasoning_effort
+    ).strip()
+
+    if not clave:
         raise ErrorConfiguracion(
-            "Falta LLM_API_KEY. Copia .env.example a .env y agrega tu clave de "
-            "Google AI Studio (https://aistudio.google.com/apikey) o del "
-            "proveedor que uses."
+            "Falta LLM_API_KEY. Copia .env.example a .env y pega tu clave de "
+            "OpenRouter (https://openrouter.ai/keys). La clave empieza con "
+            "'sk-or-v1-'."
         )
-    if "generativelanguage.googleapis.com" in LLM_BASE_URL:
+    if "generativelanguage.googleapis.com" in url_base:
         from langchain_google_genai import ChatGoogleGenerativeAI
 
         return ChatGoogleGenerativeAI(
-            model=LLM_MODEL,
-            google_api_key=LLM_API_KEY,
-            temperature=LLM_TEMPERATURA,
-            max_output_tokens=LLM_MAX_TOKENS,
-            timeout=LLM_TIMEOUT,
+            model=nombre_modelo,
+            google_api_key=clave,
+            temperature=temp,
+            max_output_tokens=tokens_max,
+            timeout=limite_tiempo,
             max_retries=2,
-            thinking_level=LLM_THINKING_LEVEL,  # type: ignore[arg-type]
+            thinking_level=nivel_pensamiento,  # type: ignore[arg-type]
         )
+    parametros_extra: dict = {}
+    modelo_bajo = nombre_modelo.lower()
+    if esfuerzo and any(
+        familia in modelo_bajo for familia in FAMILIAS_CON_REASONING
+    ):
+        parametros_extra["reasoning_effort"] = esfuerzo
+    cabeceras = (
+        {
+            "HTTP-Referer": "https://github.com/BahQz/Asistente-DuocUC",
+            "X-Title": "Duqui - Asistente Estudiantil Duoc UC",
+        }
+        if "openrouter.ai" in url_base
+        else None
+    )
     return ChatOpenAI(
-        model=LLM_MODEL,
-        api_key=LLM_API_KEY,
-        base_url=LLM_BASE_URL,
-        temperature=LLM_TEMPERATURA,
-        max_tokens=LLM_MAX_TOKENS,
-        timeout=LLM_TIMEOUT,
+        model=nombre_modelo,
+        api_key=clave,
+        base_url=url_base,
+        temperature=temp,
+        max_tokens=tokens_max,
+        timeout=limite_tiempo,
         max_retries=2,
-        **(
-            {"reasoning_effort": LLM_REASONING_EFFORT}
-            if "gpt-oss" in LLM_MODEL.lower()
-            else {}
-        ),
+        default_headers=cabeceras,
+        **parametros_extra,
     )
 
 
-def construir_agente(llm=None):
+def construir_agente(llm=None, **llm_kwargs):
     return create_agent(
-        model=llm or crear_llm(),
+        model=llm or crear_llm(**llm_kwargs),
         tools=HERRAMIENTAS,
         system_prompt=PROMPT_SISTEMA,
         name="asistente_duoc",
@@ -393,6 +431,10 @@ def clasificar_error(exc: Exception) -> str:
 
     if "graphrecursionerror" in nombre_tipo or "recursion limit" in texto or "limite de iteraciones" in texto:
         return "limite_iteraciones"
+    if "402" in texto or "payment required" in texto or (
+        "insufficient" in texto and ("credit" in texto or "quota" in texto)
+    ) or "requires more credits" in texto:
+        return "saldo_insuficiente"
     if "429" in texto or "rate limit" in texto or "too many requests" in texto:
         return "rate_limit_429"
     if "401" in texto or "invalid api key" in texto or "unauthorized" in texto:
@@ -416,26 +458,36 @@ def _reintentable(exc: Exception) -> bool:
     )
 
 
-def _mensaje_error(exc: Exception) -> str:
+def _mensaje_error(
+    exc: Exception,
+    modelo: str = LLM_MODEL,
+    base_url: str = LLM_BASE_URL,
+) -> str:
     cat = clasificar_error(exc)
+    proveedor = nombre_proveedor(base_url)
     if cat == "limite_iteraciones":
         return "Se alcanzó el límite máximo de iteraciones del agente al resolver la consulta."
     texto = str(exc)
     if cat == "auth_401":
         return (
-            "La API key del proveedor no es válida. Revisa LLM_API_KEY en el "
-            "archivo .env y que corresponda al proveedor de LLM_BASE_URL."
+            f"La API key de {proveedor} no es válida. Revisa LLM_API_KEY en el "
+            "archivo .env o en la configuración de sesión."
         )
     if cat == "rate_limit_429":
         return (
-            "El proveedor alcanzó su cuota de solicitudes (429). En el free "
-            "tier de Gemini el límite puede ser de 20 solicitudes por día. "
-            "Espera el reinicio de la cuota o cambia a Groq/OpenRouter en .env."
+            f"El proveedor ({proveedor}) alcanzó su cuota de solicitudes (429). "
+            "Espera unos segundos o revisa los límites de tu cuenta."
+        )
+    if cat == "saldo_insuficiente":
+        return (
+            f"La cuenta de {proveedor} no tiene saldo suficiente para esta "
+            "solicitud (402). Agrega crédito en https://openrouter.ai/credits "
+            "o reduce LLM_MAX_TOKENS en el archivo .env."
         )
     if cat == "modelo_no_encontrado":
         return (
-            f"El modelo '{LLM_MODEL}' no está disponible en el proveedor. "
-            "Cambia LLM_MODEL en el archivo .env."
+            f"El modelo '{modelo}' no está disponible en {proveedor}. "
+            "Cambia LLM_MODEL en el archivo .env o en la barra lateral."
         )
     return f"No pude completar la consulta con el modelo: {texto}"
 
@@ -449,6 +501,8 @@ class AgenteDuocUC:
         session_id: str | None = None,
         origen: str = "app",
         run_id: str | None = None,
+        modelo: str | None = None,
+        base_url: str | None = None,
     ):
         self.agente = agente or construir_agente(llm)
         self.memoria = memoria or MemoriaConversacional(
@@ -457,6 +511,8 @@ class AgenteDuocUC:
         self.session_id = session_id
         self.origen = origen
         self.run_id = run_id
+        self.modelo = (modelo or LLM_MODEL).strip()
+        self.base_url = (base_url or LLM_BASE_URL).strip()
 
     def _invocar(
         self, mensajes: list[BaseMessage], callbacks: list | None = None
@@ -488,8 +544,16 @@ class AgenteDuocUC:
                         print(f"Reintentando en {espera}s por: {exc}")
                     time.sleep(espera)
                     continue
-                raise ErrorAgente(_mensaje_error(exc)) from exc
-        raise ErrorAgente(_mensaje_error(ultimo_error or Exception("error desconocido")))
+                raise ErrorAgente(
+                    _mensaje_error(exc, modelo=self.modelo, base_url=self.base_url)
+                ) from exc
+        raise ErrorAgente(
+            _mensaje_error(
+                ultimo_error or Exception("error desconocido"),
+                modelo=self.modelo,
+                base_url=self.base_url,
+            )
+        )
 
     def responder(self, consulta: str) -> ResultadoAgente:
         t0 = time.perf_counter()
@@ -719,8 +783,9 @@ class AgenteDuocUC:
             top1_score_val = (
                 max((float(f.get("relevancia", 0.0)) for f in fuentes), default=0.0)
                 if fuentes
-                else 0.0
+                else float(traza.get("top1_score", 0.0))
             )
+            zona_gris_val = bool(traza.get("zona_gris", False))
             derivacion = es_derivacion(respuesta_final)
 
             registrar_recursos("turno", trace_id=trace_id)
@@ -744,9 +809,10 @@ class AgenteDuocUC:
                     "derivacion": derivacion,
                     "fuentes": fuentes,
                     "top1_score": top1_score_val,
+                    "zona_gris": zona_gris_val,
                     "respuesta_chars": len(respuesta_final),
                     "error_categoria": error_cat,
-                    "modelo": LLM_MODEL,
+                    "modelo": self.modelo,
                     "turnos_memoria": self.memoria.turnos(),
                 },
                 trace_id=trace_id,

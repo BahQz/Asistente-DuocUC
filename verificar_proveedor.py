@@ -9,7 +9,7 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 from chatbot.agente import AgenteDuocUC, ErrorAgente, ErrorConfiguracion, crear_llm
-from chatbot.ajustes import LLM_API_KEY, LLM_BASE_URL, LLM_MODEL
+from chatbot.ajustes import LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, nombre_proveedor
 
 
 def _mascara(clave: str) -> str:
@@ -41,9 +41,13 @@ def _explicar_error(exc: Exception) -> str:
         )
     if "429" in texto or "rate limit" in bajo or "quota" in bajo or "resource_exhausted" in bajo:
         return (
-            "El proveedor respondió con límite de cuota o tasa (429). El free "
-            "tier de Gemini puede permitir solo 20 solicitudes por día; espera "
-            "el reinicio o cambia a Groq/OpenRouter en .env."
+            "El proveedor respondió con límite de cuota o tasa (429). Espera "
+            "unos segundos o revisa los límites de tu cuenta en OpenRouter."
+        )
+    if "402" in texto or "payment required" in bajo or "requires more credits" in bajo:
+        return (
+            "La cuenta de OpenRouter no tiene saldo suficiente (402). Agrega "
+            "crédito en https://openrouter.ai/credits o reduce LLM_MAX_TOKENS."
         )
     if "timeout" in bajo or "connection" in bajo or "connect" in bajo:
         return (
@@ -65,18 +69,17 @@ def _texto_respuesta(contenido) -> str:
 
 
 def _probar_modelo() -> bool:
-    proveedor = (
-        "Google Gemini (nativo)"
-        if "generativelanguage.googleapis.com" in LLM_BASE_URL
-        else "OpenAI-compatible"
-    )
+    proveedor = nombre_proveedor(LLM_BASE_URL)
     print("1) Comprobando configuración…")
     print(f"   Proveedor : {proveedor}")
     print(f"   Modelo    : {LLM_MODEL}")
     print(f"   API key   : {_mascara(LLM_API_KEY)}")
 
     if not LLM_API_KEY:
-        print("\n[ERROR] Falta LLM_API_KEY. Copia .env.example a .env y agrégala.")
+        print(
+            "\n[ERROR] Falta LLM_API_KEY. Copia .env.example a .env y pega tu "
+            "clave de OpenRouter (https://openrouter.ai/keys)."
+        )
         return False
 
     try:

@@ -8,15 +8,27 @@ load_dotenv()
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_BASE_URL = os.getenv(
     "LLM_BASE_URL",
-    "https://api.groq.com/openai/v1",
+    "https://openrouter.ai/api/v1",
 )
-LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
-LLM_MODEL_SMALL = os.getenv("LLM_MODEL_SMALL", "openai/gpt-oss-120b")
+LLM_MODEL = os.getenv("LLM_MODEL", "deepseek/deepseek-v4.1-flash-1017")
+LLM_MODEL_SMALL = os.getenv("LLM_MODEL_SMALL", "deepseek/deepseek-v4.1-flash-1017")
 LLM_TEMPERATURA = float(os.getenv("LLM_TEMPERATURA", "0.2"))
-LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "3000"))
+LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "4000"))
 LLM_TIMEOUT = int(os.getenv("LLM_TIMEOUT", "90"))
 LLM_THINKING_LEVEL = os.getenv("LLM_THINKING_LEVEL", "low")
 LLM_REASONING_EFFORT = os.getenv("LLM_REASONING_EFFORT", "low")
+
+
+def nombre_proveedor(base_url: str = "") -> str:
+    """Identifica el proveedor legible a partir de LLM_BASE_URL."""
+    url = (base_url or LLM_BASE_URL or "").lower()
+    if "generativelanguage.googleapis.com" in url:
+        return "Google Gemini (nativo)"
+    if "openrouter.ai" in url:
+        return "OpenRouter"
+    if "groq.com" in url:
+        return "Groq"
+    return "OpenAI-compatible"
 
 PROYECTO_RAIZ = Path(__file__).resolve().parent.parent
 BASE_CONOCIMIENTO = PROYECTO_RAIZ / "data" / "base_conocimiento_duoc.txt"
